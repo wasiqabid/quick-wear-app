@@ -2,18 +2,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
 import { onAuthStateChanged } from 'firebase/auth';
+
 import {
   arrayRemove,
   arrayUnion,
   collection,
   doc,
   getDoc,
-  getDocs,
+  onSnapshot,
   orderBy,
   query,
   updateDoc,
+  where,
 } from 'firebase/firestore';
-import { useCallback, useEffect, useState } from 'react';
+
+import { useEffect, useState } from 'react';
+
 import {
   ActivityIndicator,
   FlatList,
@@ -24,12 +28,15 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { Colors } from '../../assets/images/CSS/Colors';
 import { auth, db } from '../../config/firebaseConfig';
 
 const Home = () => {
   const router = useRouter();
+
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -38,10 +45,12 @@ const Home = () => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
+
       if (!user) {
         setLoading(false);
       }
     });
+
     return unsubscribe;
   }, []);
 
@@ -49,99 +58,90 @@ const Home = () => {
     try {
       const userRef = doc(db, 'users', uid);
       const userSnap = await getDoc(userRef);
+
       if (userSnap.exists()) {
         return userSnap.data();
       }
     } catch (error) {
-      console.log('erroe fetching data', error);
+      console.log('Error fetching user:', error);
     }
+
     return null;
   };
 
-  const fetchProducts = useCallback(async () => {
-    try {
-      if (!currentUser?.uid) {
-        setProducts([]);
-        setLoading(false);
-        return;
-      }
-
-      const q = query(collection(db, 'products'), orderBy('createdAt', 'desc'));
-
-      const snap = await getDocs(q);
-      let list = snap.docs
-        .map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            ...data,
-            likedBy: data.likedBy || [],
-            assignedBy: data.assignedBy,
-            // users: data.users,
-            // createdAt: data.createdAt,
-          };
-        })
-        .filter((doc) => {
-          if (!doc.name) return false;
-
-          // Handle both formats: array of strings OR array of objects
-          if (!doc.users || doc.users.length === 0) {
-            return false;
-          }
-
-          // Check if user is in the array (works with both formats)
-          const isAssigned = doc.users.some((user) => {
-            // If it's a string (UID directly)
-            if (typeof user === 'string') {
-              return user === currentUser.uid;
-            }
-            // If it's an object with id property
-            if (typeof user === 'object' && user.id) {
-              return user.id === currentUser.uid;
-            }
-            return false;
-          });
-
-          return isAssigned;
-        });
-      list = await Promise.all(
-        list.map(async (product) => {
-          if (product.assignedBy) {
-            const adminData = await fetchUsersData(product.assignedBy);
-            return {
-              ...product,
-              AdminName: adminData?.name || 'unknown',
-            };
-          }
-          return product;
-        }),
-      );
-
-      setProducts(list);
-    } catch (error) {
-      console.log('Error fetching data:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [currentUser?.uid]);
-
   useEffect(() => {
-    if (currentUser) {
-      setLoading(true);
-      fetchProducts();
+    if (!currentUser?.uid) {
+      setProducts([]);
+      setLoading(false);
+      return;
     }
-  }, [currentUser, fetchProducts]);
+
+    setLoading(true);
+
+    const q = query(
+      collection(db, 'products'),
+      where('users', 'array-contains', currentUser.uid),
+      orderBy('createdAt', 'desc'),
+    );
+
+    const fetchProducts = onSnapshot(
+      q,
+      async (snapshot) => {
+        try {
+          let list = snapshot.docs.map((docSnap) => ({
+            id: docSnap.id,
+            ...docSnap.data(),
+            likedBy: docSnap.data().likedBy || [],
+          }));
+
+          list = await Promise.all(
+            list.map(async (product) => {
+              if (product.assignedBy) {
+                const adminData = await fetchUsersData(product.assignedBy);
+
+                return {
+                  ...product,
+                  AdminName: adminData?.name || 'Unknown',
+                };
+              }
+              return product;
+            }),
+          );
+
+          setProducts(list);
+        } catch (error) {
+          console.log('Snapshot Error:', error);
+        } finally {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      },
+      (error) => {
+        console.log('Snapshot Listener Error:', error);
+        setLoading(false);
+        setRefreshing(false);
+      },
+    );
+
+    return () => fetchProducts();
+  }, [currentUser]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchProducts();
+
+    // Just stop the refresh animation after a short delay.
+    // Firestore is already listening for changes.
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 800);
   };
 
   const toggleLike = async (item) => {
-    const isLiked = item.likedBy?.includes(currentUser.uid);
     try {
+      const isLiked = item.likedBy?.includes(currentUser.uid);
+
       const productRef = doc(db, 'products', item.id);
+
       await updateDoc(productRef, {
         likedBy: isLiked
           ? arrayRemove(currentUser.uid)
@@ -167,7 +167,7 @@ const Home = () => {
 
   const featured = products.slice(0, 4);
 
-  const formatPrice = (p) => `Rs. ${Number(p).toLocaleString()}`;
+  const formatPrice = (price) => `Rs. ${Number(price).toLocaleString()}`;
 
   const FeaturedCard = ({ item }) => {
     return (
@@ -177,10 +177,12 @@ const Home = () => {
         onPress={() => router.push(`/item/`)}
       >
         <Image source={{ uri: item.imageUrl }} style={style.featuredImg} />
+
         <View style={style.featuredInfo}>
           <Text style={style.featuredName} numberOfLines={1}>
             {item.name}
           </Text>
+
           <Text style={style.price}>{formatPrice(item.price)}</Text>
         </View>
       </TouchableOpacity>
@@ -196,11 +198,11 @@ const Home = () => {
           <Image source={{ uri: item.imageUrl }} style={style.cardImg} />
 
           <TouchableOpacity
+            style={style.heartBtn}
             onPress={(e) => {
               e.stopPropagation();
               toggleLike(item);
             }}
-            style={style.heartBtn}
           >
             <Ionicons
               name={isLiked ? 'heart' : 'heart-outline'}
@@ -231,19 +233,22 @@ const Home = () => {
         source={require('../../assets/images/logo.png')}
         style={style.logo}
       />
+
       {featured.length > 0 && (
         <>
           <Text style={style.sectionTitle}>Featured</Text>
+
           <FlatList
             data={featured}
+            horizontal
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => <FeaturedCard item={item} />}
-            horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={style.featuredRow}
           />
         </>
       )}
+
       <Text style={style.sectionTitle}>All Products</Text>
     </View>
   );
@@ -271,11 +276,7 @@ const Home = () => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
-          <Text style={style.empty}>
-            {products.length === 0
-              ? 'No products assigned to you yet'
-              : 'No products available'}
-          </Text>
+          <Text style={style.empty}>No products assigned to you yet</Text>
         }
       />
     </SafeAreaView>
@@ -289,16 +290,19 @@ const style = StyleSheet.create({
     flex: 1,
     backgroundColor: '#fff',
   },
+
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#fff',
   },
+
   listContent: {
     paddingHorizontal: 16,
     paddingBottom: 30,
   },
+
   logo: {
     width: 260,
     height: 190,
@@ -306,12 +310,14 @@ const style = StyleSheet.create({
     alignSelf: 'center',
     marginVertical: 10,
   },
+
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
     marginTop: 16,
     marginBottom: 12,
   },
+
   price: {
     fontSize: 15,
     fontWeight: '700',
@@ -323,6 +329,7 @@ const style = StyleSheet.create({
     gap: 14,
     paddingRight: 4,
   },
+
   featuredCard: {
     width: 240,
     backgroundColor: '#fff',
@@ -331,14 +338,17 @@ const style = StyleSheet.create({
     borderColor: '#EEE',
     overflow: 'hidden',
   },
+
   featuredImg: {
     width: '100%',
     height: 312,
     resizeMode: 'cover',
   },
+
   featuredInfo: {
     padding: 10,
   },
+
   featuredName: {
     fontSize: 15,
     fontWeight: '600',
@@ -348,6 +358,7 @@ const style = StyleSheet.create({
     gap: 14,
     marginBottom: 14,
   },
+
   card: {
     flex: 1,
     maxWidth: '48%',
@@ -357,19 +368,23 @@ const style = StyleSheet.create({
     borderColor: '#EEE',
     overflow: 'hidden',
   },
+
   cardImg: {
     width: '100%',
     height: 220,
     resizeMode: 'cover',
   },
+
   cardInfo: {
     padding: 10,
   },
+
   cardName: {
     fontSize: 14,
     fontWeight: '600',
     minHeight: 36,
   },
+
   empty: {
     textAlign: 'center',
     color: '#999',

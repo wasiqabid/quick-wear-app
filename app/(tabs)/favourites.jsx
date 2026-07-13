@@ -8,12 +8,13 @@ import {
   collection,
   doc,
   getDoc,
-  getDocs,
+  onSnapshot,
   orderBy,
   query,
   updateDoc,
+  where,
 } from 'firebase/firestore';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -58,83 +59,80 @@ const Favourites = () => {
     return unsubscribe;
   }, []);
 
-  const fetchFavourites = useCallback(async () => {
-    try {
-      if (!currentUser?.uid) {
-        setFavourites([]);
-        setLoading(false);
-        return;
-      }
-
-      console.log('ID::', currentUser.uid);
-
-      const q = query(
-        collection(db, 'products'),
-        orderBy('createdAt', 'desc'),
-        // where('likedBy', 'array-contains', currentUser?.uid),
-      );
-
-      const snap = await getDocs(q);
-
-      // snap.docs.forEach((doc) => {
-      //   console.log(doc.id); // Product/document ID
-      //   console.log('DBEWR ', doc.data()); // All fields in the document
-      // });
-
-      let list = snap.docs
-        .map((d) => {
-          const data = d.data();
-          console.debug('Data:: data', data);
-          console.debug('Data:: d', d);
-          return {
-            id: d.id,
-            ...data,
-            likedBy: data.likedBy || [],
-            assignedBy: data.assignedBy,
-            // users: data.users,
-            // createdAt: data.createdAt,
-          };
-        })
-        .filter((doc) => {
-          return doc.likedBy.includes(currentUser.uid);
-        });
-      list = await Promise.all(
-        list.map(async (product) => {
-          if (product.assignedBy) {
-            const adminData = await fetchUserData(product.assignedBy);
-            return {
-              ...product,
-              adminName: adminData?.name || 'unknown',
-            };
-          }
-          return product;
-        }),
-      );
-
-      setFavourites(list);
-    } catch (error) {
-      console.log('Error fetching data:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [currentUser?.uid]);
-
   useEffect(() => {
-    if (currentUser) {
-      setLoading(true);
-      fetchFavourites();
+    if (!currentUser?.uid) {
+      setFavourites([]);
+      setLoading(false);
+      return;
     }
-  }, [currentUser, fetchFavourites]);
+    setLoading(true);
+
+    const q = query(
+      collection(db, 'products'),
+      where('likedBy', 'array-contains', currentUser.uid),
+      orderBy('createdAt', 'desc'),
+    );
+
+    const fetchFavourites = onSnapshot(
+      q,
+      async (snapshot) => {
+        try {
+          let list = snapshot.docs.map((d) => {
+            // const data = d.data();
+            // console.debug('Data:: data', data);
+            // console.debug('Data:: d', d);
+            return {
+              id: d.id,
+              ...d.data(),
+              likedBy: d.data().likedBy || [],
+
+              // users: data.users,
+              // createdAt: data.createdAt,
+            };
+          });
+          // .filter((doc) => {
+          //   return doc.likedBy.includes(currentUser.uid);
+          // });
+          list = await Promise.all(
+            list.map(async (product) => {
+              if (product.assignedBy) {
+                const adminData = await fetchUserData(product.assignedBy);
+                return {
+                  ...product,
+                  adminName: adminData?.name || 'unknown',
+                };
+              }
+              return product;
+            }),
+          );
+
+          setFavourites(list);
+        } catch (error) {
+          console.log('Snapshot Error:', error);
+        } finally {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      },
+      (error) => {
+        console.log('snapshot listener error.', error);
+        setLoading(false);
+        setRefreshing(false);
+      },
+    );
+    return () => fetchFavourites();
+  }, [currentUser]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchFavourites();
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 700);
   };
 
   const toggleLike = async (item) => {
-    const isLiked = item.likedBy?.includes(currentUser.uid);
     try {
+      const isLiked = item.likedBy?.includes(currentUser.uid);
       const productRef = doc(db, 'products', item.id);
       await updateDoc(productRef, {
         likedBy: isLiked
@@ -142,18 +140,18 @@ const Favourites = () => {
           : arrayUnion(currentUser.uid),
       });
 
-      setFavourites((prev) =>
-        prev.map((product) =>
-          product.id === item.id
-            ? {
-                ...product,
-                likedBy: isLiked
-                  ? product.likedBy.filter((uid) => uid !== currentUser.uid)
-                  : [...(product.likedBy || []), currentUser.uid],
-              }
-            : product,
-        ),
-      );
+      // setFavourites((prev) =>
+      //   prev.map((product) =>
+      //     product.id === item.id
+      //       ? {
+      //           ...product,
+      //           likedBy: isLiked
+      //             ? product.likedBy.filter((uid) => uid !== currentUser.uid)
+      //             : [...(product.likedBy || []), currentUser.uid],
+      //         }
+      //       : product,
+      //   ),
+      // );
     } catch (error) {
       console.log('Error toggling like:', error);
     }

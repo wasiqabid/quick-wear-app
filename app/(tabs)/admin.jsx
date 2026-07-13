@@ -35,7 +35,7 @@ const Admin = () => {
     setIsLoading(true);
 
     try {
-      let userToAssign = assignedUsers;
+      let userToAssign = assignedUsers.map((u) => u.id);
 
       // If no users selected, assign to ALL users
       if (assignedUsers.length === 0) {
@@ -64,7 +64,7 @@ const Admin = () => {
         price: Number(price),
         createdAt: new Date(),
 
-        users: userToAssign,
+        users: userToAssign.map((u) => u.id),
         assignedBy: user.uid,
         likedBy: [],
       });
