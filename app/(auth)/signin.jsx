@@ -42,6 +42,9 @@ const Signin = () => {
         console.log('role login', signinData.role);
         await AsyncStorage.setItem('userEmail', signinData.email);
         await AsyncStorage.setItem('userRole', signinData.role);
+        await AsyncStorage.setItem('userName', signinData.name);
+        await AsyncStorage.setItem('userNumber', signinData.number);
+
         if (signinData.role === 'admin') {
           router.push('/admin');
         } else {

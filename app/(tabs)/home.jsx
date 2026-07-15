@@ -137,8 +137,11 @@ const Home = () => {
   };
 
   const toggleLike = async (item) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
     try {
-      const isLiked = item.likedBy?.includes(currentUser.uid);
+      // const isLiked = item.likedBy?.includes(currentUser.uid);
+      const isLiked = (item.likedBy ?? []).includes(uid);
 
       const productRef = doc(db, 'products', item.id);
 
@@ -190,7 +193,9 @@ const Home = () => {
   };
 
   const ProductCard = ({ item }) => {
-    const isLiked = item.likedBy?.includes(currentUser.uid);
+    // const isLiked = item.likedBy?.includes(currentUser.uid);
+    const uid = currentUser?.uid;
+    const isLiked = !!uid && (item.likedBy ?? []).includes(uid);
 
     return (
       <TouchableOpacity style={style.card} activeOpacity={0.8}>
