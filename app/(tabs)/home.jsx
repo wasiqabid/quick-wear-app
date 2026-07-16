@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-
 import { onAuthStateChanged } from 'firebase/auth';
 
 import {
@@ -10,14 +9,13 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  or,
   orderBy,
   query,
   updateDoc,
   where,
 } from 'firebase/firestore';
-
 import { useEffect, useState } from 'react';
-
 import {
   ActivityIndicator,
   FlatList,
@@ -28,7 +26,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors } from '../../assets/images/CSS/Colors';
@@ -47,6 +44,7 @@ const Home = () => {
       setCurrentUser(user);
 
       if (!user) {
+        setProducts([]);
         setLoading(false);
       }
     });
@@ -70,85 +68,70 @@ const Home = () => {
   };
 
   useEffect(() => {
-    if (!currentUser?.uid) {
-      setProducts([]);
-      setLoading(false);
-      return;
-    }
+    if (!currentUser?.uid) return;
 
     setLoading(true);
 
-    const q = query(
+    const productsQuery = query(
       collection(db, 'products'),
-      where('users', 'array-contains', currentUser.uid),
+      or(
+        where('isPublic', '==', true),
+        where('users', 'array-contains', currentUser.uid),
+      ),
       orderBy('createdAt', 'desc'),
     );
 
-    const fetchProducts = onSnapshot(
-      q,
+    const unsubscribe = onSnapshot(
+      productsQuery,
       async (snapshot) => {
         try {
-          let list = snapshot.docs.map((docSnap) => ({
+          let items = snapshot.docs.map((docSnap) => ({
             id: docSnap.id,
             ...docSnap.data(),
             likedBy: docSnap.data().likedBy || [],
           }));
 
-          list = await Promise.all(
-            list.map(async (product) => {
-              if (product.assignedBy) {
-                const adminData = await fetchUsersData(product.assignedBy);
-
-                return {
-                  ...product,
-                  AdminName: adminData?.name || 'Unknown',
-                };
-              }
-              return product;
+          items = await Promise.all(
+            items.map(async (product) => {
+              if (!product.assignedBy) return product;
+              const adminData = await fetchUsersData(product.assignedBy);
+              return { ...product, AdminName: adminData?.name || 'Unknown' };
             }),
           );
 
-          setProducts(list);
+          setProducts(items);
         } catch (error) {
-          console.log('Snapshot Error:', error);
+          console.log('Products Error:', error);
         } finally {
           setLoading(false);
           setRefreshing(false);
         }
       },
-      (error) => {
-        console.log('Snapshot Listener Error:', error);
-        setLoading(false);
-        setRefreshing(false);
-      },
+      (error) => console.log('Products listener error:', error),
     );
 
-    return () => fetchProducts();
+    return () => unsubscribe();
   }, [currentUser]);
-
   const onRefresh = () => {
     setRefreshing(true);
 
-    // Just stop the refresh animation after a short delay.
-    // Firestore is already listening for changes.
     setTimeout(() => {
       setRefreshing(false);
-    }, 800);
+    }, 700);
   };
 
   const toggleLike = async (item) => {
     const uid = auth.currentUser?.uid;
+
     if (!uid) return;
+
     try {
-      // const isLiked = item.likedBy?.includes(currentUser.uid);
       const isLiked = (item.likedBy ?? []).includes(uid);
 
       const productRef = doc(db, 'products', item.id);
 
       await updateDoc(productRef, {
-        likedBy: isLiked
-          ? arrayRemove(currentUser.uid)
-          : arrayUnion(currentUser.uid),
+        likedBy: isLiked ? arrayRemove(uid) : arrayUnion(uid),
       });
 
       setProducts((prev) =>
@@ -157,8 +140,8 @@ const Home = () => {
             ? {
                 ...product,
                 likedBy: isLiked
-                  ? product.likedBy.filter((uid) => uid !== currentUser.uid)
-                  : [...(product.likedBy || []), currentUser.uid],
+                  ? product.likedBy.filter((id) => id !== uid)
+                  : [...(product.likedBy || []), uid],
               }
             : product,
         ),
@@ -174,11 +157,7 @@ const Home = () => {
 
   const FeaturedCard = ({ item }) => {
     return (
-      <TouchableOpacity
-        style={style.featuredCard}
-        activeOpacity={0.8}
-        onPress={() => router.push(`/item/`)}
-      >
+      <TouchableOpacity style={style.featuredCard} activeOpacity={0.8}>
         <Image source={{ uri: item.imageUrl }} style={style.featuredImg} />
 
         <View style={style.featuredInfo}>
@@ -193,7 +172,6 @@ const Home = () => {
   };
 
   const ProductCard = ({ item }) => {
-    // const isLiked = item.likedBy?.includes(currentUser.uid);
     const uid = currentUser?.uid;
     const isLiked = !!uid && (item.likedBy ?? []).includes(uid);
 
@@ -281,7 +259,7 @@ const Home = () => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
-          <Text style={style.empty}>No products assigned to you yet</Text>
+          <Text style={style.empty}>No products available.</Text>
         }
       />
     </SafeAreaView>

@@ -1,5 +1,5 @@
 import { getAuth } from 'firebase/auth';
-import { addDoc, collection, getDocs } from 'firebase/firestore';
+import { addDoc, collection } from 'firebase/firestore';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { Colors } from '../../assets/images/CSS/Colors';
 import UserDropdown from '../../components/DropDown';
 import { db } from '../../config/firebaseConfig';
@@ -22,8 +23,8 @@ const Admin = () => {
   const [imageUrl, setImageUrl] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
   const [assignedUsers, setAssignedUsers] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   const AddProduct = async () => {
     if (!name || !imageUrl || !description || !price) {
@@ -32,49 +33,40 @@ const Admin = () => {
     }
 
     if (isLoading) return;
+
     setIsLoading(true);
 
     try {
-      let userToAssign = assignedUsers.map((u) => u.id);
-
-      // If no users selected, assign to ALL users
-      if (assignedUsers.length === 0) {
-        const userSnapshot = await getDocs(collection(db, 'users'));
-        userToAssign = userSnapshot.docs.map((docSnap) => {
-          const userData = docSnap.data();
-          return {
-            id: userData.uid || docSnap.id,
-          };
-        });
-      }
-
-      // const productData = {
-      //   name,
-      //   imageUrl,
-      //   description,
-      //   price: Number(price),
-      // };
       const auth = getAuth();
       const user = auth.currentUser;
 
-      const productRef = await addDoc(collection(db, 'products'), {
-        name,
-        imageUrl,
-        description,
-        price: Number(price),
-        createdAt: new Date(),
+      if (!user) {
+        Alert.alert('Error', 'Admin not authenticated.');
+        return;
+      }
 
-        users: userToAssign.map((u) => u.id),
+      // Selected User IDs
+      // const userToAssign = assignedUsers.map((u) => u.id);
+      const userToAssign = assignedUsers;
+
+      // Product Visibility
+      const isPublic = userToAssign.length === 0;
+
+      await addDoc(collection(db, 'products'), {
+        name: name.trim(),
+        imageUrl: imageUrl.trim(),
+        description: description.trim(),
+        price: Number(price),
+
+        users: userToAssign,
+        isPublic,
+
         assignedBy: user.uid,
         likedBy: [],
+        createdAt: new Date(),
       });
 
-      // await setDoc(doc(db, 'productAssignments', productRef.id), {
-      //   products: productData,
-      //   users: userToAssign,
-      //   createdAt: new Date(),
-      // });
-
+      // Clear Form
       setName('');
       setImageUrl('');
       setDescription('');
@@ -84,12 +76,11 @@ const Admin = () => {
       Alert.alert('Success', 'Product uploaded successfully!');
     } catch (error) {
       console.log('Firebase Error:', error);
-      Alert.alert('Error', 'Could not add product. Please try again.');
+      Alert.alert('Error', 'Could not upload product.');
     } finally {
       setIsLoading(false);
     }
   };
-
   return (
     <SafeAreaView style={style.safeView}>
       <KeyboardAwareScrollView
@@ -142,9 +133,10 @@ const Admin = () => {
             placeholder='Description'
             value={description}
             onChangeText={setDescription}
+            // multiline
+            numberOfLines={3}
             style={[style.input, isLoading && style.disabledInput]}
             editable={!isLoading}
-            numberOfLines={3}
             placeholderTextColor='#999'
           />
 
@@ -179,23 +171,26 @@ export default Admin;
 
 const style = StyleSheet.create({
   safeView: {
-    backgroundColor: '#fff',
     flex: 1,
+    backgroundColor: '#fff',
   },
+
   container: {
     flex: 1,
     padding: 20,
     gap: 15,
     justifyContent: 'center',
   },
+
   input: {
     borderWidth: 1,
     borderColor: '#ccc',
-    borderRadius: 10,
+    borderRadius: 15,
     padding: 12,
     fontSize: 14,
     color: '#333',
   },
+
   btnUpload: {
     backgroundColor: Colors.Primary,
     paddingVertical: 12,
@@ -205,25 +200,30 @@ const style = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 30,
   },
+
   btnTxt: {
     fontSize: 16,
     fontWeight: 'bold',
     color: Colors.Secondary,
   },
+
   disabledBtn: {
     backgroundColor: '#4F6275',
     opacity: 0.7,
   },
+
   disabledInput: {
-    backgroundColor: 'rgba(163, 163, 163, 0.25)',
-    color: '#999999',
+    backgroundColor: 'rgba(163,163,163,0.25)',
+    color: '#999',
   },
+
   img: {
     width: 230,
     height: 200,
-    alignSelf: 'center',
     resizeMode: 'cover',
+    alignSelf: 'center',
   },
+
   dropdown: {
     padding: 25,
     flex: 1,

@@ -157,17 +157,18 @@ const Profile = () => {
               </TouchableOpacity>
             </>
           ) : (
-            <TouchableOpacity
-              style={style.btnSubmit}
-              onPress={() => setIsEditing(true)}
-            >
-              <Text style={style.btnTxt}>Edit Profile</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'column', gap: 15 }}>
+              <TouchableOpacity
+                style={style.btnSubmit}
+                onPress={() => setIsEditing(true)}
+              >
+                <Text style={style.btnTxt}>Edit Profile</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={style.btnSubmit} onPress={handleSignout}>
+                <Text style={style.btnTxt}>Sign Out</Text>
+              </TouchableOpacity>
+            </View>
           )}
-
-          <TouchableOpacity style={style.btnSubmit} onPress={handleSignout}>
-            <Text style={style.btnTxt}>Sign Out</Text>
-          </TouchableOpacity>
         </View>
       </View>
     </ScrollView>
@@ -242,5 +243,6 @@ const style = StyleSheet.create({
     flexDirection: 'row',
     gap: 15,
     marginBottom: 20,
+    // columnGap: 20,
   },
 });
