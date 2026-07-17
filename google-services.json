@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "266011788125",
+    "project_id": "quick-seat-f48d3",
+    "storage_bucket": "quick-seat-f48d3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:266011788125:android:ee5ebc3f28460603889eb4",
+        "android_client_info": {
+          "package_name": "com.wasiq.wearwave"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIaRMFXxYht_P0mL8hyUbSgogDoI377zM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

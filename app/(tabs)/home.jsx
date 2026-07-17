@@ -112,6 +112,7 @@ const Home = () => {
 
     return () => unsubscribe();
   }, [currentUser]);
+
   const onRefresh = () => {
     setRefreshing(true);
 
@@ -157,7 +158,11 @@ const Home = () => {
 
   const FeaturedCard = ({ item }) => {
     return (
-      <TouchableOpacity style={style.featuredCard} activeOpacity={0.8}>
+      <TouchableOpacity
+        style={style.featuredCard}
+        activeOpacity={0.8}
+        onPress={() => router.push(`/product/${item.id}`)}
+      >
         <Image source={{ uri: item.imageUrl }} style={style.featuredImg} />
 
         <View style={style.featuredInfo}>
@@ -176,7 +181,11 @@ const Home = () => {
     const isLiked = !!uid && (item.likedBy ?? []).includes(uid);
 
     return (
-      <TouchableOpacity style={style.card} activeOpacity={0.8}>
+      <TouchableOpacity
+        style={style.card}
+        activeOpacity={0.8}
+        onPress={() => router.push(`/product/${item.id}`)}
+      >
         <View style={{ position: 'relative' }}>
           <Image source={{ uri: item.imageUrl }} style={style.cardImg} />
 
